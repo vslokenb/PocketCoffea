@@ -819,33 +819,43 @@ def safe_jersmear(smear):
 
 
 def get_jersmear_SFunc(_eval_dict, _ceval, _jer_sf_tag, syst_tag=None):
-    # Getting JER SFs
-    _inputs_jer_sf = [_eval_dict[input.name] for input in _ceval[_jer_sf_tag].inputs]
-    _jer_sf = _ceval[_jer_sf_tag].evaluate(*_inputs_jer_sf)
-    _eval_dict.update({"JERsf": _jer_sf})
+    # Two JERC file layouts exist for the JER SF uncertainty: Run2 UL (NanoAODv9) files
+    # take a "systematic" input ("nom"/"up"/"down") on the ScaleFactor correction itself,
+    # while newer files take no such input and ship a separate *_SFUncertainty correction
+    # (passed as syst_tag). Detect the layout from the correction's own inputs.
+    _sf_corr = _ceval[_jer_sf_tag]
+    _has_systematic_input = any(inp.name == "systematic" for inp in _sf_corr.inputs)
 
-    # Applying the smearing using the SFs (nominal)
-    _inputs = [_eval_dict[input.name] for input in _ceval["JERSmear"].inputs]
-    _jersmear = _ceval["JERSmear"].evaluate(*_inputs)
+    def _eval_sf(_syst):
+        if _has_systematic_input:
+            _eval_dict.update({"systematic": _syst})
+        return _sf_corr.evaluate(*[_eval_dict[inp.name] for inp in _sf_corr.inputs])
+
+    def _smear(_jersf):
+        _eval_dict.update({"JERsf": _jersf})
+        _inputs = [_eval_dict[input.name] for input in _ceval["JERSmear"].inputs]
+        return _ceval["JERSmear"].evaluate(*_inputs)
+
+    # Getting JER SFs and applying the smearing (nominal)
+    _jer_sf = _eval_sf("nom")
+    _jersmear = _smear(_jer_sf)
 
     if not syst_tag:
         return _jersmear
-    
-    # Getting SFuncertainties
-    _inputs_jer_syst = [_eval_dict[input.name] for input in _ceval[syst_tag].inputs]
-    _sf_unc = _ceval[syst_tag].evaluate(*_inputs_jer_syst)
 
-    # Calculating up shift 
-    SF_up = _jer_sf * (1 + _sf_unc)
-    _eval_dict.update({"JERsf": SF_up})
-    _inputs = [_eval_dict[input.name] for input in _ceval["JERSmear"].inputs]
-    _jersmear_up = _ceval["JERSmear"].evaluate(*_inputs)
+    if _has_systematic_input:
+        # the file carries the varied SFs directly
+        SF_up = _eval_sf("up")
+        SF_down = _eval_sf("down")
+    else:
+        # Getting SFuncertainties
+        _inputs_jer_syst = [_eval_dict[input.name] for input in _ceval[syst_tag].inputs]
+        _sf_unc = _ceval[syst_tag].evaluate(*_inputs_jer_syst)
+        SF_up = _jer_sf * (1 + _sf_unc)
+        SF_down = _jer_sf * (1 - _sf_unc)
 
-    # Calculating down shift 
-    SF_down = _jer_sf * (1 - _sf_unc)
-    _eval_dict.update({"JERsf": SF_down})
-    _inputs = [_eval_dict[input.name] for input in _ceval["JERSmear"].inputs]
-    _jersmear_down = _ceval["JERSmear"].evaluate(*_inputs)
+    _jersmear_up = _smear(SF_up)
+    _jersmear_down = _smear(SF_down)
 
     return _jersmear, _jersmear_up, _jersmear_down
 
