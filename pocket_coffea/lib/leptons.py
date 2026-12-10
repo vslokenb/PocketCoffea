@@ -212,6 +212,22 @@ def get_ele_smeared(mc_ele, jsonFileName,correction_name, isMC, only_nominal=Tru
                 "down": mc_ele_pt_down}
 
 
+ELECTRON_CUTBASED_WP = {
+    "cutBased_Veto": 1,
+    "cutBased_Loose": 2,
+    "cutBased_Medium": 3,
+    "cutBased_Tight": 4,
+}
+
+
+def electron_passes_id(electrons, id_name):
+    # NanoAOD stores the cut-based ID as one cumulative integer, not as a boolean
+    # per working point, so cutBased_<WP> means cutBased >= <WP>.
+    if str(id_name).startswith("cutBased_"):
+        return electrons.cutBased >= ELECTRON_CUTBASED_WP[id_name]
+    return electrons[id_name] == True
+
+
 def lepton_selection(events, lepton_flavour, params, return_mask=False):
 
     leptons = events[lepton_flavour]
@@ -227,7 +243,7 @@ def lepton_selection(events, lepton_flavour, params, return_mask=False):
         passes_iso = True
         if "iso" in cuts.keys():
             passes_iso = leptons.pfRelIso03_all < cuts["iso"]
-        passes_id = leptons[cuts['id']] == True
+        passes_id = electron_passes_id(leptons, cuts['id'])
 
         good_leptons = passes_eta & passes_pt & passes_SC & passes_iso & passes_id
 
@@ -329,7 +345,7 @@ def soft_lepton_selection(events, lepton_flavour, params):
         passes_iso = True
         if "iso" in cuts.keys():
             passes_iso = leptons.pfRelIso03_all < cuts["iso"]
-        passes_id = leptons[cuts['id']] == True
+        passes_id = electron_passes_id(leptons, cuts['id'])
 
         good_leptons = passes_eta & passes_pt & passes_SC & passes_iso & passes_id
 
