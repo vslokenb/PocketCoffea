@@ -375,13 +375,17 @@ def run(cfg,  custom_run_options, outputdir, test, limit_files,
             logging.info("Total number of events: %d", n_events_tot)
 
             adapted_chunksize = adapt_chunksize(n_events_tot, run_options)
+            # Never go below 5000 events/chunk: for a very small dataset the
+            # adapted value collapses to a few hundred events and per-chunk
+            # overhead then dominates.
+            adapted_chunksize = max(adapted_chunksize, 5000)
             if adapted_chunksize != run_options["chunksize"]:
                 logging.info(f"Reducing chunksize from {run_options['chunksize']} to {adapted_chunksize} for dataset(s) {group_name}")
 
             # Get the coffea Runner wrapped with error logging
             run = get_runner(
                 executor=executor,
-                chunksize=run_options["chunksize"],
+                chunksize=adapted_chunksize,
                 maxchunks=run_options["limit-chunks"],
                 skipbadfiles=run_options['skip-bad-files'],
                 schema=processor.NanoAODSchema,
